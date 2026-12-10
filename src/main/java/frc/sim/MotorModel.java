@@ -6,12 +6,11 @@ package frc.sim;
 
 import com.revrobotics.sim.SparkMaxSim;
 import org.wpilib.math.numbers.N1;
-import org.wpilib.math.numbers.N2;
 import org.wpilib.math.system.LinearSystem;
 import org.wpilib.math.system.DCMotor;
-import org.wpilib.math.system.LinearSystemId;
+import org.wpilib.math.system.Models;
 import org.wpilib.simulation.BatterySim;
-import org.wpilib.simulation.DCMotorSim;
+import org.wpilib.simulation.FlywheelSim;
 import org.wpilib.simulation.RoboRioSim;
 import frc.robot.Constants.MotorConstants;
 import frc.robot.subsystems.MotorSubsystem;
@@ -27,11 +26,11 @@ public class MotorModel implements AutoCloseable {
   // The arm gearbox represents a gearbox containing one motor.
   private final DCMotor motorGearbox = DCMotor.getNEO(1);
 
-  private final LinearSystem<N2, N1, N2> plant =
-      LinearSystemId.createDCMotorSystem(
+  private final LinearSystem<N1,N1,N1> plant =
+      Models.flywheelFromPhysicalConstants(
           motorGearbox, MotorSimConstants.MOTOR_MOI_KG_METERS2, MotorConstants.MOTOR_GEAR_RATIO);
 
-  private final DCMotorSim motorSim = new DCMotorSim(plant, motorGearbox);
+  private final FlywheelSim motorSim = new FlywheelSim(plant, motorGearbox);
 
   /** Create a new MotorModel. */
   public MotorModel(MotorSubsystem motorSubsystemToSimulate) {
@@ -59,11 +58,12 @@ public class MotorModel implements AutoCloseable {
 
     // Finally, we run the spark simulation and save the current so it can be
     // retrieved later.
-    sparkSim.iterate(motorSim.getAngularVelocityRPM(), 12.0, 0.02);
+    double angularVelocityRadPerSec = motorSim.getAngularVelocity();
+    sparkSim.iterate(angularVelocityRadPerSec * 60.0 / (2.0 * Math.PI), 12.0, 0.02);
     simMotorCurrent =
         Math.abs(
             motorGearbox.getCurrent(
-                motorSim.getAngularVelocityRadPerSec(), motorSubsystem.getVoltageCommand()));
+                angularVelocityRadPerSec, motorSubsystem.getVoltageCommand()));
 
     // SimBattery estimates loaded battery voltages
     RoboRioSim.setVInVoltage(BatterySim.calculateDefaultBatteryLoadedVoltage(simMotorCurrent));

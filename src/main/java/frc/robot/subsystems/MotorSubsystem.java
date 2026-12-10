@@ -5,20 +5,20 @@
 package frc.robot.subsystems;
 
 import com.revrobotics.RelativeEncoder;
-import com.revrobotics.spark.SparkBase.PersistMode;
-import com.revrobotics.spark.SparkBase.ResetMode;
+import com.revrobotics.PersistMode;
+import com.revrobotics.ResetMode;
 import com.revrobotics.spark.SparkLowLevel.MotorType;
 import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
 import com.revrobotics.spark.config.SparkMaxConfig;
-import org.wpilib.util.datalog.DataLog;
-import org.wpilib.util.datalog.DoubleLogEntry;
-import org.wpilib.util.sendable.SendableBuilder;
+import com.revrobotics.util.Signal;
+
 import org.wpilib.system.DataLogManager;
-import org.wpilib.shuffleboard.Shuffleboard;
-import org.wpilib.shuffleboard.ShuffleboardTab;
-import org.wpilib.smartdashboard.SmartDashboard;
+import org.wpilib.telemetry.Telemetry;
+import org.wpilib.telemetry.TelemetryTable;
 import org.wpilib.command2.SubsystemBase;
+import org.wpilib.hardware.bus.CANPort;
+
 import frc.robot.Constants.MotorConstants;
 
 /** Motor with PID plus feedforward speed control. */
@@ -39,9 +39,7 @@ public class MotorSubsystem extends SubsystemBase implements AutoCloseable {
   private final RelativeEncoder encoder;
   private final SparkMaxConfig motorConfig = new SparkMaxConfig();
 
-  private double motorVoltageCommand = 0.0;
-
-  private DoubleLogEntry positionLog;
+  private final TelemetryTable motorTelemetry = Telemetry.getTable("Motor");
 
   /** Create a new motorSubsystem for open loop voltage control. */
   public MotorSubsystem(Hardware motorHardware) {
@@ -50,24 +48,10 @@ public class MotorSubsystem extends SubsystemBase implements AutoCloseable {
 
     initializeMotor();
 
-    ShuffleboardTab sbMotorTab = Shuffleboard.getTab("Motor");
-    sbMotorTab.addNumber("Motor Voltage", this::getVoltageCommand);
-
-    // Set up custom log entries
-    DataLog log = DataLogManager.getLog();
-    positionLog = new DoubleLogEntry(log, "/motor/position");
   }
 
   private void initializeMotor() {
     motorConfig.smartCurrentLimit(MotorConstants.CURRENT_LIMIT);
-
-    // Setup the encoder scale factors and reset encoder to 0. Since this is a relation encoder,
-    // motor position will only be correct if the motor is in the starting rest position when
-    // the subsystem is constructed.
-    motorConfig.encoder.positionConversionFactor(
-        MotorConstants.MOTOR_ROTATIONS_PER_ENCODER_ROTATION);
-    motorConfig.encoder.velocityConversionFactor(
-        MotorConstants.MOTOR_ROTATIONS_PER_ENCODER_ROTATION);
 
     motor.configure(motorConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
 
@@ -86,7 +70,7 @@ public class MotorSubsystem extends SubsystemBase implements AutoCloseable {
    * @return Hardware object containing all necessary devices for this subsystem
    */
   public static Hardware initializeHardware() {
-    SparkMax motorMotor = new SparkMax(MotorConstants.MOTOR_PORT, MotorType.kBrushless);
+    SparkMax motorMotor = new SparkMax(CANPort.CAN_S0, MotorConstants.MOTOR_PORT, MotorType.kBrushless);
     RelativeEncoder motorEncoder = motorMotor.getEncoder();
 
     return new Hardware(motorMotor, motorEncoder);
@@ -95,16 +79,14 @@ public class MotorSubsystem extends SubsystemBase implements AutoCloseable {
   @Override
   public void periodic() {
     // Put periodic functions like dashboards and data logging here.
-    SmartDashboard.putNumber("Motor Voltage", getVoltageCommand());
-    SmartDashboard.putNumber("Motor Velocity", getSpeed());
-
-    positionLog.append(encoder.getPosition());
+    motorTelemetry.log("Voltage", getVoltageCommand());
+    motorTelemetry.log("Velocity", getVelocity());
+    motorTelemetry.log("Position", getPosition());
   }
 
   /** Set the output voltage to the motor. */
   public void setVoltage(double voltage) {
     motor.setVoltage(voltage);
-    motorVoltageCommand = voltage; // Save the output for simulation
     DataLogManager.log("Voltage set: " + voltage);
   }
 
@@ -132,24 +114,25 @@ public class MotorSubsystem extends SubsystemBase implements AutoCloseable {
   }
 
   /** Returns the motor speed for PID control and logging (Units are RPM). */
-  public double getSpeed() {
-    return encoder.getVelocity();
+  public double getVelocity() {
+    return encoder.getVelocity().get() * MotorConstants.MOTOR_ROTATIONS_PER_ENCODER_ROTATION;
+  }
+
+  /**
+   * Returns the motor position for PID control and logging (Units are rotations).
+   */
+  public double getPosition() {
+    return encoder.getPosition().get() * MotorConstants.MOTOR_ROTATIONS_PER_ENCODER_ROTATION;
   }
 
   /** Returns the motor motor commanded voltage. */
   public double getVoltageCommand() {
-    return motorVoltageCommand;
+    return motor.getAppliedOutput().get() * motor.getBusVoltage().get();
   }
 
   /** Returns the motor current. */
-  public double getCurrent() {
+  public Signal<Double> getCurrent() {
     return motor.getOutputCurrent();
-  }
-
-  @Override
-  public void initSendable(SendableBuilder builder) {
-    super.initSendable(builder);
-    builder.addDoubleProperty("Velocity", this::getSpeed, null);
   }
 
   /** Close any objects that support it. */

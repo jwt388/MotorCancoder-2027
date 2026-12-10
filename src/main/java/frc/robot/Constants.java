@@ -36,7 +36,7 @@ public final class Constants {
     public static final int CURRENT_LIMIT = 40;
 
     // Constants for motor control
-    public static final double VOLTAGE_COMMAND = 6.0;
+    public static final double VOLTAGE_COMMAND = 2.0;
 
     public static final double MOTOR_GEAR_RATIO =
         1.0; // Ratio of motor rotations to output rotations

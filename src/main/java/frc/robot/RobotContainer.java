@@ -4,8 +4,9 @@
 
 package frc.robot;
 
+import org.wpilib.hardware.bus.CANPort;
 import org.wpilib.hardware.power.PowerDistribution;
-import org.wpilib.smartdashboard.SmartDashboard;
+import org.wpilib.telemetry.Telemetry;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.InstantCommand;
 import org.wpilib.command2.button.CommandXboxController;
@@ -22,10 +23,10 @@ public class RobotContainer {
   // The robot's subsystems and commands are defined here...
 
   // First we do things that are in all Robots.
-  private PowerDistribution pdp = new PowerDistribution();
+  private final PowerDistribution pdp = new PowerDistribution(CANPort.CAN_S0);
 
   // The driver's controller
-  private CommandXboxController operatorController =
+  private final CommandXboxController operatorController =
       new CommandXboxController(OIConstants.OPERATOR_CONTROLLER_PORT);
 
   // Create the motor subsystem.
@@ -37,21 +38,27 @@ public class RobotContainer {
     // Configure the button bindings and Shuffleboard
     configureButtonBindings();
 
-    SmartDashboard.putData(motor);
+  }
+
+  /** Update telemetry. */
+  public void updateTelemetry() {
+    // Put subsystems to telemetry.
+    Telemetry.log("Motor Subsystem", motor);
+    Telemetry.log("PDP", pdp);
   }
 
   /** Use this method to define your button->command mappings. */
   private void configureButtonBindings() {
     // Run the motor at the defined voltage (+/-) while the right / left trigger is held.
     operatorController
-        .rightTrigger()
+        .a()
         .onTrue(
             new InstantCommand(() -> motor.setVoltage(Constants.MotorConstants.VOLTAGE_COMMAND))
                 .withName("Motor: Run Forward"))
         .onFalse(new InstantCommand(() -> motor.setVoltage(0.0)));
 
     operatorController
-        .leftTrigger()
+        .b()
         .onTrue(
             new InstantCommand(() -> motor.setVoltage(-Constants.MotorConstants.VOLTAGE_COMMAND))
                 .withName("Motor: Run Forward"))
